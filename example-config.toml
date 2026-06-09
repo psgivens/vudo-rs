@@ -1,0 +1,49 @@
+# Example vudo configuration
+# Copy to ~/.config/vudo/config.toml and customize
+
+[global]
+# Optional: Override username for vault paths (defaults to $USER)
+vault_user = "your.username"
+
+# Optional: Vault server address (defaults to VAULT_ADDR environment variable)
+vault_addr = "https://vault.example.com:8200"
+
+# Optional: Default environment (defaults to "prod")
+default_env = "prod"
+
+# GitLab CLI (glab)
+[tools.glab]
+vault_path = "kv/private/{username}/glab/{env}"
+vault_field = "token"
+env_var = "GITLAB_TOKEN"
+description = "GitLab CLI"
+
+# Jira CLI
+[tools.jira]
+vault_path = "kv/private/{username}/jira/{env}"
+vault_field = "token"
+env_var = "JIRA_TOKEN"
+description = "Jira CLI"
+
+# GitHub CLI (gh)
+[tools.gh]
+vault_path = "kv/private/{username}/gh/{env}"
+vault_field = "token"
+env_var = "GH_TOKEN"
+description = "GitHub CLI"
+
+# AWS CLI (multiple secrets example)
+[tools.aws]
+vault_path = "kv/private/{username}/aws/{env}"
+description = "AWS CLI"
+fields = [
+    {vault_field = "access_key_id", env_var = "AWS_ACCESS_KEY_ID"},
+    {vault_field = "secret_access_key", env_var = "AWS_SECRET_ACCESS_KEY"}
+]
+
+# Docker Hub
+[tools.docker]
+vault_path = "kv/private/{username}/docker/{env}"
+vault_field = "password"
+env_var = "DOCKER_PASSWORD"
+description = "Docker CLI"

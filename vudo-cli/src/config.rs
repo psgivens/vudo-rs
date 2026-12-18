@@ -20,6 +20,9 @@ pub struct GlobalConfig {
     pub vault_addr: Option<String>,
     #[serde(default = "default_env")]
     pub default_env: String,
+    /// Enable secure mode by default (LD_PRELOAD interception)
+    #[serde(default)]
+    pub secure_mode: Option<bool>,
 }
 
 fn default_env() -> String {

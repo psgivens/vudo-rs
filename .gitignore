@@ -3,6 +3,7 @@
 **/*.rs.bk
 *.pdb
 Cargo.lock
+Cargo.toml.backup
 
 # IDE
 .vscode/

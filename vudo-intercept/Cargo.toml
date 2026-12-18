@@ -1,0 +1,15 @@
+[package]
+name = "vudo-intercept"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "LD_PRELOAD interceptor library for vudo - intercepts getenv() to serve secrets securely"
+
+[lib]
+name = "vudo_env"
+crate-type = ["cdylib"]
+
+[dependencies]
+libc = "0.2"
+lazy_static = "1.4"

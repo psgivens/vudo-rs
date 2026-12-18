@@ -1,6 +1,7 @@
 mod cli;
 mod config;
 mod exceptions;
+mod secure;
 mod vault;
 mod wrapper;
 

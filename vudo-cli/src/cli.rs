@@ -2,7 +2,7 @@ use clap::{ArgAction, Parser};
 
 use crate::config::load_config;
 use crate::exceptions::VudoError;
-use crate::wrapper::{execute_tool, launch_shell};
+use crate::wrapper::{execute_tool, execute_tool_secure, launch_shell};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -22,6 +22,12 @@ pub struct Cli {
 
     #[arg(short = 'v', long = "verbose", action = ArgAction::SetTrue, help = "Show verbose output")]
     pub verbose: bool,
+
+    #[arg(long = "use-env-vars", action = ArgAction::SetTrue, help = "Use traditional environment variable passing (instead of LD_PRELOAD)")]
+    pub use_env_vars: bool,
+
+    #[arg(long = "let-it-fail", action = ArgAction::SetTrue, help = "Force LD_PRELOAD mode without compatibility checks (for demonstration)")]
+    pub let_it_fail: bool,
 
     #[arg(required = true, help = "Tool to execute")]
     pub tool: String,
@@ -56,14 +62,36 @@ pub fn run() -> anyhow::Result<()> {
         }
     }
 
-    match execute_tool(
-        &cli.tool,
-        &cli.args,
-        &config,
-        &cli.env,
-        cli.dry_run,
-        cli.verbose,
-    ) {
+    // Determine whether to use secure mode (default: true, unless --use-env-vars is set)
+    let use_secure_mode = if cli.use_env_vars {
+        false
+    } else {
+        // Check config, but default to true if not specified
+        config.global.secure_mode.unwrap_or(true)
+    };
+
+    let result = if use_secure_mode {
+        execute_tool_secure(
+            &cli.tool,
+            &cli.args,
+            &config,
+            &cli.env,
+            cli.dry_run,
+            cli.verbose,
+            cli.let_it_fail,
+        )
+    } else {
+        execute_tool(
+            &cli.tool,
+            &cli.args,
+            &config,
+            &cli.env,
+            cli.dry_run,
+            cli.verbose,
+        )
+    };
+
+    match result {
         Ok(exit_code) => std::process::exit(exit_code),
         Err(e) => {
             handle_error(&e, cli.verbose);

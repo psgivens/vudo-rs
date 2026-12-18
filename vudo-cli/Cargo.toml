@@ -1,0 +1,20 @@
+[package]
+name = "vudo-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Vault User Do - Securely execute CLI tools with secrets from HashiCorp Vault"
+
+[[bin]]
+name = "vudo-rs"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive", "cargo"] }
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+dirs = "5.0"
+thiserror = "1.0"
+anyhow = "1.0"
+which = "6.0"

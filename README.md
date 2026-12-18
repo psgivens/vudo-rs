@@ -13,6 +13,7 @@ This is a Rust implementation of the original Python version with the following 
 - ✅ **Memory efficient** - Minimal resource footprint
 - ✅ **Cross-platform** - Easy to distribute and install
 - ✅ **Type safety** - Compile-time guarantees
+- ✅ **Secure mode** - LD_PRELOAD secret protection (new!)
 
 ## What Problem Does This Solve?
 
@@ -26,9 +27,10 @@ CLI tools like `glab` (GitLab CLI) and `jira` require Personal Access Tokens (PA
 **vudo solves this by:**
 
 - ✅ Fetching secrets from Vault on-demand
-- ✅ Passing secrets via environment variables (session-only)
+- ✅ Passing secrets securely (via environment or LD_PRELOAD)
 - ✅ Never storing secrets on disk
 - ✅ Providing audit trail through Vault
+- ✅ **Secure mode**: Secrets invisible in `/proc/<pid>/environ` (v0.2+)
 
 ## Installation
 
@@ -63,6 +65,23 @@ cargo build --release
 # Copy to a directory in PATH
 sudo cp target/release/vudo /usr/local/bin/
 ```
+
+### Install Secure Mode Library
+
+Secure mode (LD_PRELOAD) is **enabled by default**. Install the interceptor library:
+
+```bash
+# Build and install interceptor library
+cargo build --release
+sudo cp target/release/libvudo_env.so /usr/local/lib/
+sudo chmod 644 /usr/local/lib/libvudo_env.so
+sudo ldconfig
+
+# Verify installation
+ldconfig -p | grep libvudo_env
+```
+
+See [SECURE-MODE.md](./SECURE-MODE.md) for details.
 
 ## Quick Start
 
@@ -105,14 +124,17 @@ vault kv put kv/private/$(whoami)/jira/prod token="jira-token-xxxxxxxxxxxxx"
 ### 3. Use vudo to Wrap Commands
 
 ```bash
-# Run glab with token from Vault
+# Run glab with token from Vault (secure mode by default)
 vudo glab repo list
 
 # Run jira with token from Vault
 vudo jira issue list
 
+# Use traditional environment variables
+vudo --use-env-vars glab repo list
+
 # Use different environment
-vudo --env staging -- glab repo list
+vudo --env staging glab repo list
 
 # Dry run (see what would happen)
 vudo --dry-run glab repo list
@@ -181,6 +203,7 @@ vudo --verbose glab repo list
 vault_user = "phillip.givens"              # Override username for vault paths
 vault_addr = "https://vault.example.com"   # Vault server address (optional)
 default_env = "prod"                       # Default environment (prod/staging/dev)
+secure_mode = true                         # Secure mode enabled by default (set false to disable)
 ```
 
 ### Tool Configuration
@@ -240,6 +263,7 @@ vudo shell glab jira
 ## Options
 
 - `--env <env>`, `-e <env>` - Specify environment (prod/staging/dev)
+- `--use-env-vars` - Use traditional environment variable passing (instead of LD_PRELOAD)
 - `--dry-run` - Show what would happen without executing
 - `--verbose`, `-v` - Show detailed output
 - `--help` - Show help message
@@ -269,7 +293,21 @@ User: vudo glab repo list
 9. Exit with tool's exit code
 ```
 
-**Security:** Secrets are fetched on-demand and passed via environment variables. They never touch disk.
+**Security:** Secrets are fetched on-demand and passed via Unix socket (secure mode, default) or environment variables (traditional mode). They never touch disk.
+
+### Secure Mode (v0.2+)
+
+**Default behavior:** Secure mode prevents secrets from appearing in `/proc/<pid>/environ`:
+
+```bash
+# Secure mode (default) - secrets invisible in process environment
+vudo glab repo list
+
+# Traditional mode - secrets in environment variables
+vudo --use-env-vars glab repo list
+```
+
+In secure mode, secrets are served via Unix domain socket using LD_PRELOAD interception. See [SECURE-MODE.md](./SECURE-MODE.md) for details.
 
 ## Differences from Python Version
 
@@ -288,14 +326,23 @@ All command-line options, configuration format, and behavior are identical to th
 
 ```
 vudo-rs/
-├── src/
-│   ├── main.rs          # Entry point
-│   ├── cli.rs           # CLI parsing and error handling
-│   ├── config.rs        # Configuration loading and validation
-│   ├── vault.rs         # Vault integration
-│   ├── wrapper.rs       # Tool wrapper execution
-│   └── exceptions.rs    # Error types
-├── Cargo.toml
+├── Cargo.toml                    # Workspace root
+├── vudo-cli/                     # Main CLI application
+│   ├── Cargo.toml
+│   └── src/
+│       ├── main.rs               # Entry point
+│       ├── cli.rs                # CLI parsing and error handling
+│       ├── config.rs             # Configuration loading and validation
+│       ├── vault.rs              # Vault integration
+│       ├── wrapper.rs            # Tool wrapper execution
+│       ├── secure.rs             # Secure mode socket server
+│       └── exceptions.rs         # Error types
+├── vudo-intercept/               # LD_PRELOAD interceptor library
+│   ├── Cargo.toml
+│   └── src/
+│       ├── lib.rs                # Library entry point
+│       ├── getenv_hook.rs        # getenv() interception
+│       └── socket_client.rs      # Unix socket client
 └── README.md
 ```
 

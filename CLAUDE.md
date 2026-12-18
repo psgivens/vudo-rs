@@ -10,14 +10,27 @@ This is a Rust rewrite of the Python-based `vudo` (Vault User Do) CLI tool. It w
 
 ### Module Structure
 
+This project uses a Cargo workspace with two packages:
+
 ```
-src/
-├── main.rs          # Entry point
-├── cli.rs           # CLI parsing and error handling (clap)
-├── config.rs        # Configuration loading and validation
-├── vault.rs         # Vault CLI integration
-├── wrapper.rs       # Tool execution wrapper
-└── exceptions.rs    # Error types (thiserror)
+vudo-rs/
+├── Cargo.toml                    # Workspace root
+├── vudo-cli/                     # Main CLI application
+│   ├── Cargo.toml
+│   └── src/
+│       ├── main.rs               # Entry point
+│       ├── cli.rs                # CLI parsing and error handling (clap)
+│       ├── config.rs             # Configuration loading and validation
+│       ├── vault.rs              # Vault CLI integration
+│       ├── wrapper.rs            # Tool execution wrapper
+│       ├── secure.rs             # Secure mode socket server (Phase 2)
+│       └── exceptions.rs         # Error types (thiserror)
+└── vudo-intercept/               # LD_PRELOAD interceptor library
+    ├── Cargo.toml
+    └── src/
+        ├── lib.rs                # Library entry point
+        ├── getenv_hook.rs        # getenv() interception (Phase 3)
+        └── socket_client.rs      # Unix socket client (Phase 3)
 ```
 
 ### Data Flow
@@ -322,3 +335,73 @@ The Rust version is ideal for:
 - HashiCorp Vault: https://www.vaultproject.io/
 - Clap: https://docs.rs/clap/
 - Thiserror: https://docs.rs/thiserror/
+
+## Secure Mode
+
+vudo-rs uses **LD_PRELOAD interception by default** to prevent secrets from appearing in `/proc/<pid>/environ`.
+
+### How It Works
+
+**Secure Mode (default):**
+- Parent vudo process creates Unix socket
+- Spawns child with `LD_PRELOAD=libvudo_env.so`
+- Interceptor hooks `getenv()` calls
+- Secrets served via socket on-demand
+- Never appear in child's environment
+
+**Traditional Mode (opt-in with `--use-env-vars`):**
+- Secrets passed via environment variables
+- Visible in `/proc/<pid>/environ` and `ps eww`
+
+### Language Limitations
+
+**IMPORTANT:** Secure mode (LD_PRELOAD) only works with tools that call the C `getenv()` function.
+
+Many modern tools don't use `getenv()`:
+- **Go programs**: Read `/proc/self/environ` directly
+- **Python programs**: Cache `os.environ` at startup
+- **Node.js/Ruby**: Cache environment at startup
+
+**Auto-Detection:** vudo automatically detects incompatible tools and falls back to traditional mode:
+
+```bash
+$ vudo glab repo list
+⚠️  Go binary detected: glab
+   Secure mode doesn't work with Go (doesn't use C getenv)
+   Falling back to traditional mode
+```
+
+Detection checks:
+- Go: No `getenv` in dynamic symbols + contains `runtime.` or `golang.org` strings
+- Python: Tool name is `python`/`python3`, shebang contains `python`, or path contains `python/`
+- Node.js/Ruby: Shebang contains `node` or `ruby`
+
+### Compatible Tools
+
+**Works with (C/C++ binaries that use libc getenv):**
+- C/C++ compiled tools that dynamically link libc ✅
+- Rust binaries (if they use libc) ✅
+
+**Auto-detects and falls back (incompatible):**
+- **Go binaries** (glab, gh, kubectl, terraform) - Don't use C getenv() ⚠️
+- **Python** (jira, awscli) - Caches environment at startup ⚠️
+- **Node.js/Ruby scripts** - Cache environment at startup ⚠️
+
+When an incompatible tool is detected, vudo automatically falls back to traditional environment variable mode.
+
+### Usage
+
+```bash
+# Default: Secure mode (LD_PRELOAD)
+vudo glab repo list
+
+# Use traditional environment variables
+vudo --use-env-vars glab repo list
+
+# Disable secure mode globally in config
+[global]
+secure_mode = false
+```
+
+See [SECURE-MODE.md](SECURE-MODE.md) for complete documentation.
+
